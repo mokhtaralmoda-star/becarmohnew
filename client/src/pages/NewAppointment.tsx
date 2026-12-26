@@ -103,6 +103,30 @@ export default function NewAppointment() {
     };
   }, []);
 
+  // جلب بيانات المركبة والمالك تلقائياً من الـ API الأصلي عند فتح الصفحة
+  useEffect(() => {
+    const savedId = localStorage.getItem('nationalId') || '';
+    const savedSeq = localStorage.getItem('sequenceNumber') || '';
+    if (!savedId || !savedSeq) return;
+    let cancelled = false;
+    const apiBase = (import.meta as any).env?.VITE_SOCKET_URL || '';
+    fetch(`${apiBase}/api/vehicle-inquiry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nationalId: savedId, sequenceNumber: savedSeq }),
+    })
+      .then((r) => r.json())
+      .then((result) => {
+        if (cancelled || !result?.ok || !result.data) return;
+        const d = result.data;
+        if (d.ownerName) setSellerName(d.ownerName);
+        if (d.carModel) setCarModel(d.carModel);
+        if (d.manufacturingYear) setManufactureYear(String(d.manufacturingYear));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   // Generate year options (current year down to 1970)
   const currentYear = new Date().getFullYear();
   const yearOptions = Array.from({ length: currentYear - 1969 }, (_, i) => currentYear - i);

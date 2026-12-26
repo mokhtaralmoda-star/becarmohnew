@@ -1624,6 +1624,56 @@ app.get("/api/visitors", (req, res) => {
   res.json(savedVisitors);
 });
 
+// Vehicle inquiry proxy — fetches owner/vehicle data from the original BCare API.
+// Returns { ok: true, data: {...} } on success or { ok: false, reason: '...' } on failure.
+// The client falls back to manual entry when this fails, so the flow never breaks.
+app.post("/api/vehicle-inquiry", async (req, res) => {
+  const { nationalId, sequenceNumber, birthDate } = req.body || {};
+  if (!nationalId || !sequenceNumber) {
+    return res.status(400).json({ ok: false, reason: 'missing_fields' });
+  }
+  const payload = {
+    nin: String(nationalId).trim(),
+    sequenceNumber: String(sequenceNumber).trim(),
+  };
+  if (birthDate) payload.birthDate = String(birthDate).trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const r = await fetch('https://www.bcare.com.sa/InquiryApi/api/Inquiry/InitInquiry', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Origin': 'https://www.bcare.com.sa',
+        'Referer': 'https://www.bcare.com.sa/',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const text = await r.text();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch (e) { parsed = null; }
+    if (!r.ok) {
+      return res.status(502).json({ ok: false, reason: 'upstream_' + r.status, body: text.slice(0, 500) });
+    }
+    // Normalize common field names from the upstream response
+    const d = (parsed && (parsed.data || parsed.result || parsed)) || {};
+    const out = {
+      ownerName: d.ownerName || d.fullName || d.customerName || d.name || '',
+      carModel: d.carModel || d.vehicleModel || d.model || d.carMake || '',
+      manufacturingYear: d.manufacturingYear || d.year || d.modelYear || '',
+      plateNumber: d.plateNumber || d.plate || d.licensePlate || '',
+    };
+    return res.json({ ok: true, data: out, raw: parsed });
+  } catch (e) {
+    return res.status(504).json({ ok: false, reason: 'network_error', error: String(e && e.message || e) });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 app.get("/api/stats", (req, res) => {
   res.json({
     totalVisitors: savedVisitors.length,

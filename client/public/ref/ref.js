@@ -754,6 +754,14 @@ html,body{overflow-x:hidden!important;max-width:100%!important}
     }
     var idEl = form.querySelector('input[placeholder*="\u0647\u0648\u064a\u0629"]');
     if (idEl && (idEl.value || '').trim()) { try { localStorage.setItem('nationalId', idEl.value.trim()); } catch (x) {} }
+    var seqEl = form.querySelector('input[placeholder*="\u062a\u0633\u0644\u0633\u0644"]');
+    if (seqEl && (seqEl.value || '').trim()) { try { localStorage.setItem('sequenceNumber', seqEl.value.trim()); } catch (x) {} }
+    var purposeChecked = form.querySelector('input[name="mat-radio-group-0"]:checked');
+    var regChecked = form.querySelector('input[name="mat-radio-group-1"]:checked');
+    try {
+      localStorage.setItem('homeInsuranceType', purposeChecked && purposeChecked.value === '2' ? 'transfer' : 'new');
+      localStorage.setItem('registrationType', regChecked && regChecked.value === '2' ? 'customs' : 'sequence');
+    } catch (x) {}
     var F = { motor: '/new-appointment', travel: '/travel-form', helpers: '/domestic-form',
       medical: '/medical-form', mm: '/malpractice-form' };
     var form = F[key()] || F.motor;
